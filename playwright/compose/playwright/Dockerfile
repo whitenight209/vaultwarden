@@ -1,4 +1,4 @@
-FROM docker.io/library/node:26-trixie-slim
+FROM docker.io/library/debian:trixie-slim
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
@@ -19,6 +19,8 @@ RUN apt-get update \
         git \
         libmariadb-dev-compat \
         libpq5 \
+        nodejs \
+        npm \
         openssl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -34,5 +36,5 @@ COPY compose ./compose
 COPY *.ts test.env ./
 COPY tests ./tests
 
-ENTRYPOINT ["/usr/local/bin/npx", "playwright"]
+ENTRYPOINT ["/usr/bin/npx", "playwright"]
 CMD ["test"]

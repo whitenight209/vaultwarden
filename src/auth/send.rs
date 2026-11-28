@@ -45,7 +45,7 @@ impl SendTokens {
         })
     }
 
-    fn expected_error(msg: &str, error_type: &str) -> ApiResult<Self> {
+    fn expected_error(msg: &str, error_type: &str) -> ApiResult<SendTokens> {
         let err = json!({
             "kind": "expected_server",
             "error": "invalid_request",
@@ -55,7 +55,7 @@ impl SendTokens {
         Err(Error::new_msg(msg).with_kind(ErrorKind::Json(err)).silent())
     }
 
-    fn invalid_error(msg: &str, error_type: &str, silent: bool) -> ApiResult<Self> {
+    fn invalid_error(msg: &str, error_type: &str, silent: bool) -> ApiResult<SendTokens> {
         let err = json!({
             "kind": "expected_server",
             "error": "invalid_grant",
@@ -70,7 +70,7 @@ impl SendTokens {
         password: Option<String>,
         ip: &ClientIp,
         conn: &DbConn,
-    ) -> ApiResult<Self> {
+    ) -> ApiResult<SendTokens> {
         let Some(send_id) = Self::as_send_id(access_id) else {
             return Self::invalid_error(
                 &format!("Can't convert {}", access_id.escape_debug()),
@@ -140,7 +140,7 @@ impl<'r> FromRequest<'r> for SendHeaders {
             err_handler!("Invalid claim")
         };
 
-        Outcome::Success(Self {
+        Outcome::Success(SendHeaders {
             send_id: claims.sub.into(),
         })
     }

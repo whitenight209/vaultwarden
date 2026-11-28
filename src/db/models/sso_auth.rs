@@ -67,7 +67,7 @@ impl SsoAuth {
     ) -> Self {
         let now = Utc::now().naive_utc();
 
-        Self {
+        SsoAuth {
             state,
             client_challenge,
             nonce,
