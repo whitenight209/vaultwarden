@@ -877,10 +877,9 @@ impl<'r> FromRequest<'r> for AdminHeaders {
 }
 
 /// Generates the request guard of the routes a Custom member may use with a permission. Like AdminHeaders it lets a
-/// confirmed Owner or Admin through, and a confirmed Custom member holding the permission. Another member gets the
-/// status Bitwarden answers there: the web vault logs the user out on Forbidden, but not on NotFound.
+/// confirmed Owner or Admin through, and a confirmed Custom member holding the permission.
 macro_rules! permission_headers {
-    ($(#[$doc:meta])* $name:ident, $permission:expr, $denied:ident) => {
+    ($(#[$doc:meta])* $name:ident, $permission:expr) => {
         $(#[$doc])*
         #[allow(dead_code, reason = "Not every route reads every field")]
         pub struct $name {
@@ -910,8 +909,9 @@ macro_rules! permission_headers {
                         ip: headers.ip,
                     })
                 } else {
+                    // Forbidden as in Bitwarden's permission requirements
                     error!(target: "auth", "The current user is missing the permission for this endpoint");
-                    Outcome::Error((rocket::http::Status::$denied, "You don't have permission to call this endpoint"))
+                    Outcome::Error((rocket::http::Status::Forbidden, "You don't have permission to call this endpoint"))
                 }
             }
         }
@@ -921,32 +921,32 @@ macro_rules! permission_headers {
 permission_headers!(
     /// For the routes that manage the members of an organization.
     ManageUsersHeaders,
-    CustomPermission::ManageUsers,
-    Forbidden
+    CustomPermission::ManageUsers
 );
 permission_headers!(
     /// For the routes that manage the policies of an organization.
     ManagePoliciesHeaders,
-    CustomPermission::ManagePolicies,
-    Forbidden
+    CustomPermission::ManagePolicies
 );
 permission_headers!(
     /// For the routes that manage the groups of an organization.
     ManageGroupsHeaders,
-    CustomPermission::ManageGroups,
-    Forbidden
+    CustomPermission::ManageGroups
 );
 permission_headers!(
     /// For the routes that read the event logs of an organization.
     AccessEventLogsHeaders,
-    CustomPermission::AccessEventLogs,
-    NotFound
+    CustomPermission::AccessEventLogs
+);
+permission_headers!(
+    /// For the routes that export the vault of an organization.
+    AccessImportExportHeaders,
+    CustomPermission::AccessImportExport
 );
 permission_headers!(
     /// For the routes that recover the accounts of the members of an organization.
     ManageResetPasswordHeaders,
-    CustomPermission::ManageResetPassword,
-    Forbidden
+    CustomPermission::ManageResetPassword
 );
 
 // col_id is usually the fourth path param ("/organizations/<org_id>/collections/<col_id>"),
