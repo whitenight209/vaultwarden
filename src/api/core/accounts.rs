@@ -601,10 +601,8 @@ pub async fn register(data: Json<RegisterData>, conn: DbConn) -> JsonResult {
 
     // Check if the length of the username exceeds 50 characters (Same is Upstream Bitwarden)
     // This also prevents issues with very long usernames causing to large JWT's. See #2419
-    if let Some(ref name) = name
-        && name.len() > 50
-    {
-        err!("The field Name must be a string with a maximum length of 50.");
+    if let Some(ref name) = name {
+        validate_max_length(name, 50, "Name")?;
     }
 
     // Check against the password hint setting and the keys here so if they fail,
@@ -884,9 +882,7 @@ async fn post_profile(data: Json<ProfileData>, headers: Headers, conn: DbConn) -
 
     // Check if the length of the username exceeds 50 characters (Same is Upstream Bitwarden)
     // This also prevents issues with very long usernames causing to large JWT's. See #2419
-    if data.name.len() > 50 {
-        err!("The field Name must be a string with a maximum length of 50.");
-    }
+    validate_max_length(&data.name, 50, "Name")?;
 
     let mut user = headers.user;
     user.name = data.name;
@@ -2560,19 +2556,7 @@ async fn put_device_token(device_id: DeviceId, data: Json<PushToken>, headers: H
         err!(format!("Error: device {device_id} should be present before a token can be assigned"))
     };
 
-    // Check if the new token is the same as the registered token
-    // Although upstream seems to always register a device on login, we do not.
-    // Unless this causes issues, lets keep it this way, else we might need to also register on every login.
-    if device.push_token.as_ref() == Some(&token) {
-        debug!("Device {device_id} for user {} is already registered and token is identical", headers.user.uuid);
-        return Ok(());
-    }
-
     device.push_token = Some(token);
-    if let Err(e) = device.save(true, &conn).await {
-        err!(format!("An error occurred while trying to save the device push token: {e}"));
-    }
-
     register_push_device(&mut device, &conn).await?;
 
     Ok(())

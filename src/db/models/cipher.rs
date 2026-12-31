@@ -609,6 +609,7 @@ impl Cipher {
         CollectionCipher::delete_all_by_cipher(&self.uuid, conn).await?;
         Attachment::delete_all_by_cipher(&self.uuid, conn).await?;
         Favorite::delete_all_by_cipher(&self.uuid, conn).await?;
+        Archive::delete_all_by_cipher(&self.uuid, conn).await?;
 
         conn.run(move |conn| {
             diesel::delete(ciphers::table.filter(ciphers::uuid.eq(&self.uuid)))
@@ -940,6 +941,7 @@ impl Cipher {
         self.get_access_grants(user_uuid, scope, None, conn)
             .await
             .is_some_and(|grants| grants.iter().any(|&(read_only, _, _)| !read_only))
+            && !self.is_personal_to_another_member(user_uuid, conn).await
     }
 
     /// Whether the user may delete or restore the cipher, like upstream's NormalCipherPermissions.CanDelete with Limit
@@ -948,6 +950,16 @@ impl Cipher {
         self.get_access_restrictions(user_uuid, scope, None, conn)
             .await
             .is_some_and(|(read_only, _hide_passwords, manage)| !read_only || manage)
+            && !self.is_personal_to_another_member(user_uuid, conn).await
+    }
+
+    /// Whether the cipher is only in another member's My Items, as in upstream's
+    /// `AnyCipherIsPersonalToAnotherMemberAsync`. The administrative routes read those too, but only their owner may
+    /// change, share, delete or restore them.
+    pub async fn is_personal_to_another_member(&self, user_uuid: &UserId, conn: &DbConn) -> bool {
+        CollectionCipher::find_my_items_owners_if_only(&self.uuid, conn)
+            .await
+            .is_some_and(|owners| owners.iter().any(|owner| owner != user_uuid))
     }
 
     // used for checking if collection can be edited (only if user has access to a collection they
@@ -1547,3 +1559,35 @@ impl Cipher {
     UuidFromParam,
 )]
 pub struct CipherId(String);
+
+#[cfg(all(test, sqlite))]
+mod tests {
+    use super::*;
+    use crate::db::test_db;
+    use diesel::connection::SimpleConnection;
+
+    #[test]
+    fn deleting_cipher_removes_archives() {
+        test_db::run(async |db| {
+            let conn = db.conn();
+            // Bundled libsqlite3-sys compiles with SQLITE_DEFAULT_FOREIGN_KEYS=1, while system
+            // SQLite (`sqlite_system`) defaults to OFF; test without relying on ON DELETE CASCADE.
+            conn.run(|c| c.batch_execute("PRAGMA foreign_keys = OFF")).await.unwrap();
+
+            let mut user = User::new("archive-cipher@example.com", None);
+            user.save(&conn).await.unwrap();
+
+            let mut cipher = Cipher::new(2);
+            cipher.name = "Archived".into();
+            cipher.user_uuid = Some(user.uuid.clone());
+            cipher.save(&conn).await.unwrap();
+            cipher.set_archived_at(Utc::now().naive_utc(), &user.uuid, &conn).await.unwrap();
+
+            assert_eq!(Archive::find_by_user(&user.uuid, &conn).await.len(), 1);
+
+            cipher.delete(&conn).await.unwrap();
+
+            assert_eq!(Archive::find_by_user(&user.uuid, &conn).await, Vec::new());
+        });
+    }
+}
